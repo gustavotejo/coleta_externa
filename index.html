@@ -45,11 +45,12 @@ input.s{width:auto;margin:0}label{font-size:13px;color:var(--mut)}label.req{font
 .obs{font-size:13px;background:#f1c40f33;border-radius:6px;padding:2px 6px;margin-top:3px}.acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}.acts button{padding:6px 10px}
 .pgray .leaflet-tile-pane{filter:grayscale(1) contrast(1.05)}
 .kid{display:inline-block;background:#fff1c2;color:#6b4e00;border:1px solid #e6c85a;border-radius:10px;padding:0 7px;font-size:12px;font-weight:600;margin-left:6px;white-space:nowrap;vertical-align:1px}
+.ib{display:inline-block;border-radius:10px;padding:0 7px;font-size:12px;font-weight:600;border:1px solid;margin-left:6px;white-space:nowrap}.ibg{background:#dff3e4;color:#1d6b34;border-color:#9fd3ad}.iby{background:#fff1c2;color:#6b4e00;border-color:#e6c85a}.ibr{background:#fde3e3;color:#9b1c1c;border-color:#e8a3a3}.ibb{background:#e9ecf2;color:#374151;border-color:#c3c9d6}
 </style></head><body>
 <div id="login" class="hide card"><button class="thm" onclick="toggleTheme()" title="Alternar modo escuro/claro" style="float:right">🌙</button><h1>🩸 Rotas de Coleta</h1><label>Usuário ou e-mail</label><input id="em" type="text" autocapitalize="none" autocomplete="username" placeholder="ex.: ana"><label>Senha</label><input id="pw" type="password" onkeydown="if(event.key==='Enter')doLogin()"><button class="pri" onclick="doLogin()">Entrar</button> <span id="lerr" class="mut"></span></div>
 <div id="app" class="hide">
 <header><h1>🩸 Rotas de Coleta</h1>
-<div class="tabs row"><button id="t-rotas" onclick="tab('rotas')">🗺️ Rotas</button><button id="t-me" onclick="tab('me')">📱 Minha rota</button><button id="t-pac" onclick="tab('pac')">👤 Pacientes</button><button id="t-col" onclick="tab('col')">🚗 Coletadores</button><button id="t-gps" onclick="tab('gps')">📍 GPS</button><button id="t-trk" onclick="tab('trk')">🛣️ Percurso</button><button id="t-cfg" onclick="tab('cfg')">🏥 Sede</button><button id="t-rel" onclick="tab('rel')">📊 Relatórios</button></div>
+<div class="tabs row"><button id="t-rotas" onclick="tab('rotas')">🗺️ Rotas</button><button id="t-me" onclick="tab('me')">📱 Minha rota</button><button id="t-pac" onclick="tab('pac')">👤 Pacientes</button><button id="t-col" onclick="tab('col')">🚗 Coletadores</button><button id="t-gps" onclick="tab('gps')">📍 GPS</button><button id="t-trk" onclick="tab('trk')">🛣️ Percurso</button><button id="t-cfg" onclick="tab('cfg')">🏥 Sede</button><button id="t-rel" onclick="tab('rel')">📊 Relatórios</button><button id="t-imp" onclick="tab('imp')">📥 Importar</button></div>
 <span id="live" class="mut"></span><button class="thm" onclick="toggleTheme()" title="Alternar modo escuro/claro" style="margin-left:auto">🌙</button><button onclick="openPw()" title="Alterar minha senha">🔑 Senha</button><button onclick="logout()">Sair</button></header>
 <main>
 <section id="v-rotas"><div class="card row">
@@ -89,6 +90,13 @@ input.s{width:auto;margin:0}label{font-size:13px;color:var(--mut)}label.req{font
 <p id="tmsg" class="mut"></p><div id="tinfo"></div></div>
 <div id="tmap" style="height:60vh;min-height:340px;border-radius:10px;margin-top:8px"></div>
 <div class="row" style="margin-top:8px"><button onclick="trkClean()">Apagar histórico com mais de 30 dias</button></div></section>
+<section id="v-imp" class="hide"><div class="card"><b>📥 Importar pacientes de uma planilha (CSV)</b>
+<p class="mut" style="margin:4px 0 8px">Escolha o arquivo exportado pelo outro sistema. Os nomes repetidos (um por exame) são reunidos em um só. Pacientes já cadastrados são completados com nascimento e telefone, se estiverem faltando. Os novos são localizados no mapa para você conferir.</p>
+<input type="file" id="ifile" accept=".csv,.txt,text/csv" onchange="impLoad(this.files[0]);this.value=''">
+<div id="isum" style="margin-top:10px"></div><div id="igmsg" class="mut"></div></div>
+<div id="ilist"></div>
+<div id="iact" class="card hide" style="position:sticky;bottom:8px;border:2px solid var(--ac)"><div class="row"><label>Rota do dia</label><input type="date" id="idt" class="s"><button class="pri" onclick="impSave(true)">✅ Cadastrar e adicionar todos à rota</button><button onclick="impSave(false)">Só cadastrar / atualizar</button></div></div></section>
+<div id="imod" class="modal hide" onclick="if(event.target===this)impClose()"><div class="card" style="max-width:640px"><b id="imt">Marcar no mapa</b><div class="row" style="margin:6px 0"><input id="iq" class="grow" placeholder="Endereço para buscar"><button onclick="impSearch()">Buscar</button></div><div id="isug"></div><div id="imap" style="height:50vh;min-height:280px;border-radius:8px;margin:6px 0"></div><p class="mut">Clique no mapa ou arraste o marcador até o local correto.</p><div class="row"><button class="pri" onclick="impPinOk()">Usar este ponto</button><button onclick="impClose()">Cancelar</button></div></div></div>
 <section id="v-rel" class="hide"><div class="card"><b>📊 Relatório do dia</b>
 <p class="mut" style="margin:4px 0">Soma de todas as rotas do dia escolhido (todos os coletadores juntos). Usa os tempos configurados na aba Rotas (min. por coleta, min. extra, voltar à sede).</p>
 <div class="row" style="margin-top:6px"><label>Data</label><input type="date" id="rdt" class="s"><button class="pri" onclick="relGen()">Gerar relatório</button><button onclick="relPrint()">Imprimir</button><button onclick="relCopy()">Copiar resumo</button><label><input type="checkbox" id="rmapp" checked> mapa na impressão</label><label><input type="checkbox" id="rgray" checked> mapa em cinza (economiza tinta)</label></div>
@@ -222,7 +230,7 @@ ROLE=r.data.role==="collector"?"collector":"admin";if(r.data.tabs&&r.data.tabs.l
 if(ROLE==="collector")D=new Date().toLocaleDateString("sv-SE");
 $("login").classList.add("hide");$("app").classList.remove("hide");$("dt").value=D;$("dt2").value=D;
 $("st").value=LS.g("st","08:00");$("svc").value=LS.g("svc","10");$("svc2").value=LS.g("svc2","4");$("rad").value=LS.g("rad","30");$("ret").checked=LS.g("ret","1")==="1";$("real").checked=LS.g("real","1")==="1";$("line").checked=LS.g("line","0")==="1";$("pmap").checked=LS.g("pmap","1")==="1";$("pint").value=LS.g("pint","20");
-mm=L.map("mapa").setView([ORIGIN.lat,ORIGIN.lng],13);tiles(mm);ml=L.layerGroup().addTo(mm);gl=L.layerGroup().addTo(mm);if(ROLE==="collector"){["t-rotas","t-pac","t-col","t-cfg","t-trk","t-rel"].forEach(i=>$(i).classList.add("hide"));$("merow").classList.add("hide");$("t-me").classList.toggle("hide",!TABS.includes("me"));$("t-gps").classList.toggle("hide",!TABS.includes("gps"));tab(TABS.includes("me")?"me":"gps")}else{$("t-me").textContent="📱 Visão do coletador";tab("rotas")}loadOrigin().then(()=>{mm.setView([ORIGIN.lat,ORIGIN.lng],13);load()});
+mm=L.map("mapa").setView([ORIGIN.lat,ORIGIN.lng],13);tiles(mm);ml=L.layerGroup().addTo(mm);gl=L.layerGroup().addTo(mm);if(ROLE==="collector"){["t-rotas","t-pac","t-col","t-cfg","t-trk","t-rel","t-imp"].forEach(i=>$(i).classList.add("hide"));$("merow").classList.add("hide");$("t-me").classList.toggle("hide",!TABS.includes("me"));$("t-gps").classList.toggle("hide",!TABS.includes("gps"));tab(TABS.includes("me")?"me":"gps")}else{$("t-me").textContent="📱 Visão do coletador";tab("rotas")}loadOrigin().then(()=>{mm.setView([ORIGIN.lat,ORIGIN.lng],13);load()});
 const ch=db.channel("live");
 ["collectors","patients","stops"].forEach(t=>ch.on("postgres_changes",{event:"*",schema:"public",table:t},()=>{clearTimeout(tm);tm=setTimeout(load,200)}));
 ch.on("postgres_changes",{event:"*",schema:"public",table:"positions"},()=>{clearTimeout(tp);tp=setTimeout(loadPos,200)});
@@ -233,7 +241,7 @@ async function load(){const[p,c,t]=await Promise.all([db.from("patients").select
 const e=p.error||c.error||t.error;if(e){alert("Erro: "+e.message);return}P=p.data;C=c.data;T=t.data;render();loadPos()}
 async function loadPos(){const r=await db.from("positions").select("*");if(!r.error){POS=r.data;drawCars();renderGps()}}
 async function go(...qs){const r=await Promise.all(qs);r.forEach(x=>{if(x&&x.error)alert(x.error.message)});load()}
-function tab(t){["rotas","pac","col","gps","trk","cfg","rel","me"].forEach(k=>{$("v-"+k).classList.toggle("hide",k!==t);$("t-"+k).classList.toggle("on",k===t)});
+function tab(t){["rotas","pac","col","gps","trk","cfg","rel","me","imp"].forEach(k=>{$("v-"+k).classList.toggle("hide",k!==t);$("t-"+k).classList.toggle("on",k===t)});
 if(t==="rotas")setTimeout(()=>mm.invalidateSize(),50);
 if(t==="cfg")initCfg();
 if(t==="me")renderMe();
@@ -399,6 +407,84 @@ async function distUndo(){if(!SNAP)return;const z=SNAP;
 let r=await db.from("stops").delete().eq("route_date",z.date).in("patient_id",z.pool);if(r.error){alert(r.error.message);return}
 if(z.prev.length){r=await db.from("stops").insert(z.prev);if(r.error){alert("Erro ao restaurar: "+r.error.message);return}}
 z.prevSel.forEach(id=>sel.add(id));SNAP=null;$("distok").classList.add("hide");fit=true;load()}
+
+
+/* ---------- importar planilha CSV ---------- */
+let IMP=null,IMAP=null,IMK=null,IMI=-1,impRun=0;
+const nk=x=>(x||"").normalize("NFD").replace(/[̀-ͯ]/g,"").toUpperCase().replace(/\s+/g," ").trim();
+const hk=x=>nk(x).replace(/[:.]/g,"").toLowerCase().trim();
+function csvParse(t,d){const R=[];let r=[],f="",q=false;for(let i=0;i<t.length;i++){const c=t[i];if(q){if(c==='"'){if(t[i+1]==='"'){f+='"';i++}else q=false}else f+=c}else if(c==='"')q=true;else if(c===d){r.push(f);f=""}else if(c==="\n"||c==="\r"){if(c==="\r"&&t[i+1]==="\n")i++;r.push(f);f="";R.push(r);r=[]}else f+=c}if(f!==""||r.length){r.push(f);R.push(r)}return R}
+const impTitle=x=>x.replace(/\s+/g," ").trim().toLowerCase().replace(/(^|\s)(\S)/g,(m,a,b)=>a+b.toUpperCase()).replace(/\s(Da|De|Do|Das|Dos|E)(?=\s)/g,m=>m.toLowerCase());
+function impPhones(ddd,tel){const ds=(ddd||"").split("/").map(x=>x.replace(/\D/g,"")),ts=(tel||"").split("/"),out=[];
+ts.forEach((t,i)=>{let d=t.replace(/\D/g,"");if(!d)return;const dd=ds[i]||ds[0]||"83";if(d.length>=10&&d.startsWith(dd))d=d.slice(2);
+const n=d.length===9?d.slice(0,5)+"-"+d.slice(5):d.length===8?d.slice(0,4)+"-"+d.slice(4):d,f="("+dd+") "+n;if(!out.includes(f))out.push(f)});return out.join(" / ")}
+const impDate=v=>{const m=/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec((v||"").trim());if(!m)return"";const y=+m[3],mo=+m[2],d=+m[1];if(mo<1||mo>12||d<1||d>31)return"";return y+"-"+String(mo).padStart(2,"0")+"-"+String(d).padStart(2,"0")};
+async function impLoad(file){if(!file)return;let t;try{const buf=await file.arrayBuffer();try{t=new TextDecoder("utf-8",{fatal:true}).decode(buf)}catch(e){t=new TextDecoder("windows-1252").decode(buf)}}catch(e){alert("Não consegui ler o arquivo.");return}
+t=t.replace(/^﻿/,"");const lines=t.split(/\r?\n/),hi=lines.findIndex(l=>/paciente|nome/i.test(l)&&l.split(/[;\t,]/).length>4);
+if(hi<0){alert("Não encontrei a linha de títulos (coluna “Paciente”). Confira se é o arquivo certo.");return}
+const hl=lines[hi],dl=[";","\t",","].map(d=>[d,hl.split(d).length]).sort((a,b)=>b[1]-a[1])[0][0],R=csvParse(lines.slice(hi).join("\n"),dl),H=R[0].map(hk),
+col=(...n)=>H.findIndex(h=>n.includes(h)),c={nome:col("paciente","nome"),nasc:col("data nascimento","data de nascimento","nascimento"),tel:col("telefone"),ddd:col("ddd"),cep:col("cep"),rua:col("logradouro","endereco"),bai:col("bairro"),cid:col("cidade"),uf:col("estado","uf"),dia:col("data agendada")};
+if(c.nome<0){alert("Não encontrei a coluna “Paciente”.");return}
+const g=(r,i)=>i>=0&&i<r.length?(r[i]||"").trim():"",M=new Map();let linhas=0;
+R.slice(1).forEach(r=>{const nm=impTitle(g(r,c.nome));if(!nm||r.length<H.length*0.6)return;linhas++;const k=nk(nm);let o=M.get(k);if(!o){o={k,name:nm,nasc:"",tel:"",cep:"",raw:"",bai:"",cid:"",uf:"",ex:0,dia:""};M.set(k,o)}o.ex++;
+if(!o.nasc)o.nasc=impDate(g(r,c.nasc));if(!o.tel)o.tel=impPhones(g(r,c.ddd),g(r,c.tel));if(!o.cep){const cp=g(r,c.cep).replace(/\D/g,"");if(cp.length===8)o.cep=cp.slice(0,5)+"-"+cp.slice(5)}
+if(!o.raw)o.raw=g(r,c.rua);if(!o.bai)o.bai=g(r,c.bai);if(!o.cid)o.cid=g(r,c.cid);if(!o.uf)o.uf=g(r,c.uf);if(!o.dia)o.dia=impDate(g(r,c.dia))});
+const rows=[...M.values()].sort((a,b)=>nk(a.name)<nk(b.name)?-1:1);
+if(!rows.length){alert("Nenhum paciente encontrado no arquivo.");return}
+rows.forEach(r=>{const parts=r.raw.split(",").map(x=>x.trim()),nm=/^\d+[A-Za-z]?/.exec(parts[1]||"");r.street=parts[0]||"";r.num=nm?nm[0]:"";r.use=true;
+r.addr=[(r.street+(r.num?" "+r.num:"")).trim(),r.bai,r.cid||"Campina Grande"].filter(Boolean).join(", ");
+const cand=P.filter(p=>nk(p.name)===r.k);r.exist=cand.find(p=>p.birth_date&&p.birth_date===r.nasc)||cand[0]||null;r.lat=null;r.lng=null;r.g=""});
+const dias=[...new Set(rows.map(r=>r.dia).filter(Boolean))];
+IMP={rows,linhas,file:file.name,dia:dias.length===1?dias[0]:D};impRun++;$("idt").value=IMP.dia;impRender();impGeo()}
+function impKid(r){return r.nasc?kidTag({birth_date:r.nasc}):""}
+function impCell(i){const r=IMP.rows[i],el=$("ig"+i);if(!el)return;
+if(r.exist){const m=r.exist,add=[];if(!m.birth_date&&r.nasc)add.push("nascimento");if(!m.phone&&r.tel)add.push("telefone");
+el.innerHTML=`<span class="ib ibb">Já cadastrado</span> <span class="mut">${add.length?"será completado: "+add.join(" e "):"cadastro já completo"}</span>`+(m.birth_date&&r.nasc&&m.birth_date!==r.nasc?` <span class="ib ibr">nascimento diferente (cadastro: ${m.birth_date.split("-").reverse().join("/")})</span>`:"");return}
+const st={ok:["ibg","📍 Localizado"],apx:["iby","📍 Aproximado — confira"],no:["ibr","📍 Não encontrado — ajuste no mapa"],man:["ibg","📍 Marcado por você"],busy:["ibb","⏳ localizando…"]}[r.g]||["ibb","📍 aguardando"];
+el.innerHTML=`<span class="ib ${st[0]}">${st[1]}</span> <button onclick="impPin(${i})">📍 Ajustar no mapa</button>`}
+function impRender(){const el=$("ilist");el.innerHTML=IMP.rows.map((r,i)=>`<div class="card" id="ir${i}"><div class="row"><input type="checkbox" ${r.use?"checked":""} onchange="IMP.rows[${i}].use=this.checked;impSum()"><input class="grow" style="font-weight:600" value="${esc(r.name)}" oninput="IMP.rows[${i}].name=this.value"><span class="mut">${r.ex} exame${r.ex>1?"s":""}</span></div>
+<div class="row" style="margin-top:6px"><label>Nascimento *</label><input type="date" class="s" value="${r.nasc}" onchange="IMP.rows[${i}].nasc=this.value;impSum()"><label>Telefone</label><input class="s" style="width:270px" value="${esc(r.tel)}" oninput="IMP.rows[${i}].tel=this.value"><span id="ik${i}">${impKid(r)}</span></div>
+${r.exist?"":`<div class="row" style="margin-top:6px"><label>Endereço</label><input class="grow" value="${esc(r.addr)}" oninput="IMP.rows[${i}].addr=this.value;IMP.rows[${i}].raw=''"></div>`}<div id="ig${i}" style="margin-top:6px"></div></div>`).join("");
+IMP.rows.forEach((_,i)=>impCell(i));$("iact").classList.remove("hide");impSum()}
+function impSum(){if(!IMP)return;const u=IMP.rows.filter(r=>r.use),nw=u.filter(r=>!r.exist),ex=u.filter(r=>r.exist),
+okn=nw.filter(r=>r.lat!=null),semn=nw.filter(r=>r.lat==null),sn=u.filter(r=>!r.nasc&&!r.exist),comp=ex.filter(r=>(!r.exist.birth_date&&r.nasc)||(!r.exist.phone&&r.tel));
+$("isum").innerHTML=`<b>${IMP.rows.length} pacientes únicos</b> <span class="mut">(${IMP.linhas} linhas no arquivo “${esc(IMP.file)}”)</span><br>`+
+`🆕 ${nw.length} novos: ${okn.length} com local${semn.length?`, <b style="color:#b3261e">${semn.length} sem local</b>`:""} · ✔ ${ex.length} já cadastrados (${comp.length} serão completados)`+(sn.length?`<br><b style="color:#b3261e">${sn.length} sem data de nascimento (obrigatória)</b>`:"")}
+async function impGeoOne(r){r.g="busy";impCell(IMP.rows.indexOf(r));
+const inCG=c=>c.lat<-7.0&&c.lat>-7.5&&c.lng>-36.2&&c.lng<-35.6,city=r.cid||"Campina Grande",uf=r.uf||"PB",rua=nk(r.street).replace(/^(RUA|AVENIDA|AV|TRAVESSA|PRACA|ALAMEDA|ESTRADA|R)\s+/,"");
+const tries=[[r.addr+(/campina|\bpb\b/i.test(r.addr)?"":", "+city+", "+uf),1]];
+if(r.street)tries.push([r.street+", "+r.bai+", "+city+", "+uf,0]);
+if(r.cep){try{const j=await(await fetch("https://viacep.com.br/ws/"+r.cep.replace(/\D/g,"")+"/json/")).json();if(!j.erro&&j.logradouro)tries.push([j.logradouro+", "+(j.bairro||r.bai)+", "+(j.localidade||city)+", "+(j.uf||uf),0])}catch(e){}}
+if(r.bai)tries.push([r.bai+", "+city+", "+uf,0]);
+for(const[q,exact]of tries){let c=[];try{c=(await suggest(q)).filter(inCG)}catch(e){}
+if(c.length){const L=nk(c[0].label),good=exact&&rua&&L.includes(rua)&&(!r.num||L.includes(r.num.replace(/\D/g,"")));r.lat=c[0].lat;r.lng=c[0].lng;r.g=good?"ok":"apx";impCell(IMP.rows.indexOf(r));return}
+await new Promise(z=>setTimeout(z,700))}
+r.g="no";impCell(IMP.rows.indexOf(r))}
+async function impGeo(){const my=++impRun,todo=IMP.rows.filter(r=>r.use&&!r.exist&&r.lat==null&&r.g!=="man");let n=0;
+for(const r of todo){if(my!==impRun)return;$("igmsg").textContent="Localizando no mapa… "+(++n)+"/"+todo.length;await impGeoOne(r);impSum();await new Promise(z=>setTimeout(z,900))}
+if(my===impRun)$("igmsg").innerHTML=todo.length?"Localização concluída. Confira os que estão em amarelo ou vermelho. <button onclick=\"impGeo()\">Tentar de novo os não encontrados</button>":""}
+function impPin(i){IMI=i;const r=IMP.rows[i];$("imt").textContent="Marcar no mapa — "+r.name;$("imod").classList.remove("hide");$("iq").value=r.addr;$("isug").innerHTML="";IMP.tmp=null;
+if(!IMAP){IMAP=L.map("imap").setView([ORIGIN.lat,ORIGIN.lng],13);tiles(IMAP);IMAP.on("click",e=>impSetPin(e.latlng.lat,e.latlng.lng))}
+setTimeout(()=>{IMAP.invalidateSize();if(r.lat!=null)impSetPin(r.lat,r.lng,true);else{if(IMK){IMAP.removeLayer(IMK);IMK=null}IMAP.setView([ORIGIN.lat,ORIGIN.lng],13)}},60)}
+function impSetPin(a,b,z){IMP.tmp=[a,b];if(!IMK){IMK=L.marker([a,b],{draggable:true,icon:icon("#c0392b","•")}).addTo(IMAP);IMK.on("dragend",()=>{const q=IMK.getLatLng();IMP.tmp=[q.lat,q.lng]})}else IMK.setLatLng([a,b]);if(z)IMAP.setView([a,b],17)}
+let ISUG=[];
+async function impSearch(){const q=$("iq").value.trim();if(!q)return;$("isug").innerHTML='<span class="mut">Buscando…</span>';ISUG=await suggest(q);
+$("isug").innerHTML=ISUG.length?ISUG.map((x,i)=>`<button style="display:block;text-align:left;width:100%;margin-bottom:4px" onclick="impSetPin(${x.lat},${x.lng},true)">${esc(x.label)}</button>`).join(""):'<span class="mut">Não encontrei. Clique direto no mapa.</span>'}
+function impPinOk(){if(!IMP.tmp){alert("Clique no mapa para marcar o local.");return}const r=IMP.rows[IMI];r.lat=IMP.tmp[0];r.lng=IMP.tmp[1];r.g="man";impClose();impCell(IMI);impSum()}
+function impClose(){$("imod").classList.add("hide")}
+async function impSave(route){if(!IMP)return;const u=IMP.rows.filter(r=>r.use);if(!u.length){alert("Nenhum paciente marcado.");return}
+const bad=u.filter(r=>!r.exist&&(r.lat==null||!r.nasc||!r.name.trim())),date=$("idt").value;if(route&&!date){alert("Escolha a data da rota.");return}
+if(bad.length&&!confirm(bad.length+" paciente(s) não serão adicionados por falta de local no mapa ou de nascimento:\n\n"+bad.map(r=>"• "+r.name).join("\n")+"\n\nContinuar com os demais?"))return;
+const ok=u.filter(r=>!bad.includes(r)),nw=ok.filter(r=>!r.exist),ex=ok.filter(r=>r.exist);let nn_=0,up=0;
+if(nw.length){const rows=nw.map(r=>({name:r.name.trim(),phone:r.tel.trim(),address:r.addr.trim(),full_address:(r.raw?r.raw+", "+r.bai:r.addr).trim(),lat:r.lat,lng:r.lng,birth_date:r.nasc}));
+const{error}=await db.from("patients").insert(rows);if(error){alert(/birth_date|column/i.test(error.message)?"Falta rodar o SQL da data de nascimento no Supabase.":error.message);return}nn_=rows.length}
+for(const r of ex){const m=r.exist,o={};if(!m.birth_date&&r.nasc)o.birth_date=r.nasc;if(!m.phone&&r.tel.trim())o.phone=r.tel.trim();if(!Object.keys(o).length)continue;
+const{error}=await db.from("patients").update(o).eq("id",m.id);if(error){alert(error.message);return}up++}
+await load();const ids=ok.map(r=>(r.exist?P.find(p=>p.id===r.exist.id):P.find(p=>nk(p.name)===nk(r.name)))).filter(Boolean).map(p=>p.id);
+const msg="Cadastrados: "+nn_+" · Atualizados: "+up+(bad.length?" · Não adicionados: "+bad.length:"");
+if(route){D=date;$("dt").value=D;await load();sel.clear();ids.forEach(id=>sel.add(id));IMP=null;impRun++;$("ilist").innerHTML="";$("isum").innerHTML="";$("iact").classList.add("hide");tab("rotas");render();
+alert(msg+"\n\n"+ids.length+" pacientes estão marcados na lista da rota de "+date.split("-").reverse().join("/")+". Use “Distribuir os pacientes marcados” para dividir entre os coletadores.")}
+else{IMP=null;impRun++;$("ilist").innerHTML="";$("isum").innerHTML="<b>"+msg+"</b>";$("iact").classList.add("hide")}}
 
 /* ---------- busca de endereço ---------- */
 const norm=q=>q.replace(/\bn[º°o.]?\s*(?=\d)/gi,"").replace(/\br\.?\s/gi,"Rua ").replace(/\bav\.?\s/gi,"Avenida ").replace(/\bpç\.?\s/gi,"Praça ").replace(/\s+/g," ").trim();
