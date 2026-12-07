@@ -186,7 +186,8 @@ function numOf(p){if(!p)return"";if(NUMC.has(p))return NUMC.get(p);const a=parse
 const STRC=new WeakMap();
 function streetOf(p){if(!p)return"";if(STRC.has(p))return STRC.get(p);const a=parseAddr(p.full_address||p.address||""),b=a.street?a:parseAddr(p.address||""),k=b.street||"";STRC.set(p,k);return k}
 /* mesma rua (com trava de 2 km, pois há nomes repetidos em bairros diferentes) */
-const sameStreet=(a,b)=>{const x=streetOf(a);return !!x&&x===streetOf(b)&&a.lat!=null&&b.lat!=null&&hav(a,b)<=2};
+const sameStreet=(a,b)=>{const x=streetOf(a);if(!x||x!==streetOf(b)||a.lat==null||b.lat==null)return false;return !(/^\d+$/.test(x)||x.length<5)||hav(a,b)<=2};
+const kmTxt=d=>d<1?"a ~"+Math.round(d*100)*10+" m":"a ~"+d.toFixed(1).replace(".",",")+" km";
 /* números diferentes = casas diferentes, mesmo que estejam coladas */
 const numDiff=(a,b)=>{const x=numOf(a),y=numOf(b);return !!x&&!!y&&x!==y};
 const sameLoc=(a,b)=>{if(numDiff(a,b))return false;const r=+$("rad").value||0;return(r>0&&hav(a,b)*1000<=r)||sameAddr(a,b)};
@@ -212,7 +213,8 @@ const far=(+$("rad").value||0)>0?L.filter(x=>{if(x.collector_id!==s.collector_id
 let h="";
 if(diff.length)h+=`<div class="dupw">⚠️ Mesmo endereço de ${diff.map(x=>nm(x)+" ("+cn(x)+")").join(", ")} — está com outro coletador</div>`;
 if(far.length)h+=`<div class="dupw">⚠️ Mesmo endereço de ${far.map(nm).join(", ")} — está na mesma rota, mas não junto</div>`;
-if(SR.length){const it=x=>{const q=pt(x.patient_id),n=numOf(q);return nm(x)+(n?" (nº "+esc(n)+")":"")+(x.collector_id!==s.collector_id?" — "+cn(x):"")};h+=`<div class="dupr">⚠️ Mesma rua de ${SR.slice(0,3).map(it).join("; ")}${SR.length>3?" e mais "+(SR.length-3):""}</div>`}
+if(SR.length){const dk=x=>hav(me,pt(x.patient_id)),SRs=SR.slice().sort((a,b)=>dk(a)-dk(b));const it=x=>{const q=pt(x.patient_id),n=numOf(q);return nm(x)+(n?" (nº "+esc(n)+", ":" (")+kmTxt(dk(x))+")"+(x.collector_id!==s.collector_id?" — "+cn(x):"")};
+const far2=SRs.some(x=>dk(x)>2);h+=`<div class="dupr">⚠️ Mesma rua de ${SRs.slice(0,3).map(it).join("; ")}${SRs.length>3?" e mais "+(SRs.length-3):""}${far2?" — confira se o ponto no mapa está certo":""}</div>`}
 if(NB.length)h+=`<div class="dupn">📍 Endereço próximo (número diferente): ${NB.map(x=>nm(x)+(numOf(pt(x.patient_id))?" nº "+esc(numOf(pt(x.patient_id))):"")+" ("+cn(x)+")").join(", ")}</div>`;
 return h}
 let NEAR=null;
