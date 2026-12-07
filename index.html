@@ -42,7 +42,7 @@ input.s{width:auto;margin:0}label{font-size:13px;color:var(--mut)}label.req{font
 .modal{position:fixed;inset:0;background:#0009;display:flex;align-items:center;justify-content:center;z-index:5000;padding:16px}.modal.hide{display:none}.modal .card{max-width:380px;width:100%;margin:0}
 .pin{position:relative}.pbadge{position:absolute;top:-7px;right:-9px;background:#fff;color:#000;border:1px solid #000;border-radius:9px;font-size:10px;line-height:14px;min-width:14px;text-align:center;padding:0 3px}
 .stt{display:inline-block;font-size:12px;padding:1px 8px;border-radius:10px;border:1px solid;margin-top:3px}.stt.coletado{color:#1e8449;background:#1e844922}.stt.chegou{color:#2874a6;background:#2874a622}.stt.ausente{color:#c0392b;background:#c0392b22}.late{color:#c0392b;font-weight:600}
-.dupn{font-size:13px;color:var(--mut,#6b6f76);margin-top:3px}.dupw{font-size:13px;background:#c0392b22;border:1px solid var(--ac);border-radius:6px;padding:2px 6px;margin-top:3px}.obs{font-size:13px;background:#f1c40f33;border-radius:6px;padding:2px 6px;margin-top:3px}.acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}.acts button{padding:6px 10px}
+.dupr{font-size:12px;color:#b7791f;margin-top:3px}.dupn{font-size:13px;color:var(--mut,#6b6f76);margin-top:3px}.dupw{font-size:13px;background:#c0392b22;border:1px solid var(--ac);border-radius:6px;padding:2px 6px;margin-top:3px}.obs{font-size:13px;background:#f1c40f33;border-radius:6px;padding:2px 6px;margin-top:3px}.acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}.acts button{padding:6px 10px}
 .pgray .leaflet-tile-pane{filter:grayscale(1) contrast(1.05)}
 .kid{display:inline-block;background:#fff1c2;color:#6b4e00;border:1px solid #e6c85a;border-radius:10px;padding:0 7px;font-size:12px;font-weight:600;margin-left:6px;white-space:nowrap;vertical-align:1px}
 .ib{display:inline-block;border-radius:10px;padding:0 7px;font-size:12px;font-weight:600;border:1px solid;margin-left:6px;white-space:nowrap}.ibg{background:#dff3e4;color:#1d6b34;border-color:#9fd3ad}.iby{background:#fff1c2;color:#6b4e00;border-color:#e6c85a}.ibr{background:#fde3e3;color:#9b1c1c;border-color:#e8a3a3}.ibb{background:#e9ecf2;color:#374151;border-color:#c3c9d6}
@@ -183,6 +183,10 @@ const a=parseAddr(p.full_address||p.address||""),b=a.street?a:parseAddr(p.addres
 const sameAddr=(a,b)=>{const x=addrKey(a);return !!x&&x===addrKey(b)};
 const NUMC=new WeakMap();
 function numOf(p){if(!p)return"";if(NUMC.has(p))return NUMC.get(p);const a=parseAddr(p.full_address||p.address||""),b=a.street?a:parseAddr(p.address||""),n=String(p.number||"").replace(/\D/g,"")||a.num||b.num||"";NUMC.set(p,n);return n}
+const STRC=new WeakMap();
+function streetOf(p){if(!p)return"";if(STRC.has(p))return STRC.get(p);const a=parseAddr(p.full_address||p.address||""),b=a.street?a:parseAddr(p.address||""),k=b.street||"";STRC.set(p,k);return k}
+/* mesma rua (com trava de 2 km, pois há nomes repetidos em bairros diferentes) */
+const sameStreet=(a,b)=>{const x=streetOf(a);return !!x&&x===streetOf(b)&&a.lat!=null&&b.lat!=null&&hav(a,b)<=2};
 /* números diferentes = casas diferentes, mesmo que estejam coladas */
 const numDiff=(a,b)=>{const x=numOf(a),y=numOf(b);return !!x&&!!y&&x!==y};
 const sameLoc=(a,b)=>{if(numDiff(a,b))return false;const r=+$("rad").value||0;return(r>0&&hav(a,b)*1000<=r)||sameAddr(a,b)};
@@ -201,13 +205,14 @@ $("nummod").classList.add("hide");await load();alert(up.length+" número(s) salv
 const nearRad=()=>Math.max(+$("rad").value||0,1);
 function nearStops(pid){const p=pt(pid);if(!p||p.lat==null||p.lng==null)return[];const r=nearRad();return T.filter(x=>x.patient_id!==pid).filter(x=>{const q=pt(x.patient_id);return q&&q.lat!=null&&q.lng!=null&&(sameLoc(p,q)||(!(+$("rad").value>0)&&!numDiff(p,q)&&hav(p,q)*1000<=1))})}
 function nearbyStops(pid){const p=pt(pid);if(!p||p.lat==null||p.lng==null)return[];const r=+$("rad").value||0;if(r<=0)return[];return T.filter(x=>x.patient_id!==pid).filter(x=>{const q=pt(x.patient_id);return q&&q.lat!=null&&q.lng!=null&&hav(p,q)*1000<=r&&!sameLoc(p,q)})}
-function dupBadge(s,i,f){const L=nearStops(s.patient_id),NB=nearbyStops(s.patient_id).filter(x=>x.collector_id!==s.collector_id);if(!L.length&&!NB.length)return"";
+function dupBadge(s,i,f){const me=pt(s.patient_id),L=nearStops(s.patient_id),SR=me?T.filter(x=>x.patient_id!==s.patient_id&&!L.includes(x)).filter(x=>{const q=pt(x.patient_id);return q&&sameStreet(me,q)&&!sameLoc(me,q)}):[],NB=nearbyStops(s.patient_id).filter(x=>x.collector_id!==s.collector_id&&!SR.includes(x));if(!L.length&&!NB.length&&!SR.length)return"";
 const nm=x=>esc((pt(x.patient_id)||{}).name||"?"),cn=x=>esc((C.find(c=>c.id===x.collector_id)||{}).name||"?");
 const diff=L.filter(x=>x.collector_id!==s.collector_id);
 const far=(+$("rad").value||0)>0?L.filter(x=>{if(x.collector_id!==s.collector_id)return false;const j=f.ss.findIndex(y=>y.id===x.id);if(j<0)return false;for(let k=Math.min(i,j)+1;k<=Math.max(i,j);k++)if(!f.arr[k]||!f.arr[k].same)return true;return false}):[];
 let h="";
 if(diff.length)h+=`<div class="dupw">⚠️ Mesmo endereço de ${diff.map(x=>nm(x)+" ("+cn(x)+")").join(", ")} — está com outro coletador</div>`;
 if(far.length)h+=`<div class="dupw">⚠️ Mesmo endereço de ${far.map(nm).join(", ")} — está na mesma rota, mas não junto</div>`;
+if(SR.length){const it=x=>{const q=pt(x.patient_id),n=numOf(q);return nm(x)+(n?" (nº "+esc(n)+")":"")+(x.collector_id!==s.collector_id?" — "+cn(x):"")};h+=`<div class="dupr">⚠️ Mesma rua de ${SR.slice(0,3).map(it).join("; ")}${SR.length>3?" e mais "+(SR.length-3):""}</div>`}
 if(NB.length)h+=`<div class="dupn">📍 Endereço próximo (número diferente): ${NB.map(x=>nm(x)+(numOf(pt(x.patient_id))?" nº "+esc(numOf(pt(x.patient_id))):"")+" ("+cn(x)+")").join(", ")}</div>`;
 return h}
 let NEAR=null;
