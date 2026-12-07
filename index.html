@@ -42,7 +42,7 @@ input.s{width:auto;margin:0}label{font-size:13px;color:var(--mut)}label.req{font
 .modal{position:fixed;inset:0;background:#0009;display:flex;align-items:center;justify-content:center;z-index:5000;padding:16px}.modal.hide{display:none}.modal .card{max-width:380px;width:100%;margin:0}
 .pin{position:relative}.pbadge{position:absolute;top:-7px;right:-9px;background:#fff;color:#000;border:1px solid #000;border-radius:9px;font-size:10px;line-height:14px;min-width:14px;text-align:center;padding:0 3px}
 .stt{display:inline-block;font-size:12px;padding:1px 8px;border-radius:10px;border:1px solid;margin-top:3px}.stt.coletado{color:#1e8449;background:#1e844922}.stt.chegou{color:#2874a6;background:#2874a622}.stt.ausente{color:#c0392b;background:#c0392b22}.late{color:#c0392b;font-weight:600}
-.dupw{font-size:13px;background:#c0392b22;border:1px solid var(--ac);border-radius:6px;padding:2px 6px;margin-top:3px}.obs{font-size:13px;background:#f1c40f33;border-radius:6px;padding:2px 6px;margin-top:3px}.acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}.acts button{padding:6px 10px}
+.dupn{font-size:13px;color:var(--mut,#6b6f76);margin-top:3px}.dupw{font-size:13px;background:#c0392b22;border:1px solid var(--ac);border-radius:6px;padding:2px 6px;margin-top:3px}.obs{font-size:13px;background:#f1c40f33;border-radius:6px;padding:2px 6px;margin-top:3px}.acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}.acts button{padding:6px 10px}
 .pgray .leaflet-tile-pane{filter:grayscale(1) contrast(1.05)}
 .kid{display:inline-block;background:#fff1c2;color:#6b4e00;border:1px solid #e6c85a;border-radius:10px;padding:0 7px;font-size:12px;font-weight:600;margin-left:6px;white-space:nowrap;vertical-align:1px}
 .ib{display:inline-block;border-radius:10px;padding:0 7px;font-size:12px;font-weight:600;border:1px solid;margin-left:6px;white-space:nowrap}.ibg{background:#dff3e4;color:#1d6b34;border-color:#9fd3ad}.iby{background:#fff1c2;color:#6b4e00;border-color:#e6c85a}.ibr{background:#fde3e3;color:#9b1c1c;border-color:#e8a3a3}.ibb{background:#e9ecf2;color:#374151;border-color:#c3c9d6}
@@ -181,7 +181,11 @@ const AKC=new WeakMap();
 function addrKey(p){if(!p)return"";if(AKC.has(p))return AKC.get(p);
 const a=parseAddr(p.full_address||p.address||""),b=a.street?a:parseAddr(p.address||""),num=String(p.number||"").replace(/\D/g,"")||a.num||b.num,k=b.street&&num?b.street+"|"+num:"";AKC.set(p,k);return k}
 const sameAddr=(a,b)=>{const x=addrKey(a);return !!x&&x===addrKey(b)};
-const sameLoc=(a,b)=>{const r=+$("rad").value||0;return(r>0&&hav(a,b)*1000<=r)||sameAddr(a,b)};
+const NUMC=new WeakMap();
+function numOf(p){if(!p)return"";if(NUMC.has(p))return NUMC.get(p);const a=parseAddr(p.full_address||p.address||""),b=a.street?a:parseAddr(p.address||""),n=String(p.number||"").replace(/\D/g,"")||a.num||b.num||"";NUMC.set(p,n);return n}
+/* números diferentes = casas diferentes, mesmo que estejam coladas */
+const numDiff=(a,b)=>{const x=numOf(a),y=numOf(b);return !!x&&!!y&&x!==y};
+const sameLoc=(a,b)=>{if(numDiff(a,b))return false;const r=+$("rad").value||0;return(r>0&&hav(a,b)*1000<=r)||sameAddr(a,b)};
 const hasNum=()=>!P.length||("number" in P[0]);
 let NUMR=[];
 function numOpen(){if(!hasNum()){alert("Falta rodar o SQL do campo Número no Supabase (sql/01_banco_completo.sql).");return}
@@ -195,14 +199,16 @@ const r=await Promise.all(up.map(x=>db.from("patients").update({number:x.n}).eq(
 $("nummod").classList.add("hide");await load();alert(up.length+" número(s) salvo(s).")}
 /* ---------- mesmo endereço em coletadores diferentes ---------- */
 const nearRad=()=>Math.max(+$("rad").value||0,1);
-function nearStops(pid){const p=pt(pid);if(!p||p.lat==null||p.lng==null)return[];const r=nearRad();return T.filter(x=>x.patient_id!==pid).filter(x=>{const q=pt(x.patient_id);return q&&q.lat!=null&&q.lng!=null&&hav(p,q)*1000<=r||sameAddr(p,q)})}
-function dupBadge(s,i,f){const L=nearStops(s.patient_id);if(!L.length)return"";
+function nearStops(pid){const p=pt(pid);if(!p||p.lat==null||p.lng==null)return[];const r=nearRad();return T.filter(x=>x.patient_id!==pid).filter(x=>{const q=pt(x.patient_id);return q&&q.lat!=null&&q.lng!=null&&(sameLoc(p,q)||(!(+$("rad").value>0)&&!numDiff(p,q)&&hav(p,q)*1000<=1))})}
+function nearbyStops(pid){const p=pt(pid);if(!p||p.lat==null||p.lng==null)return[];const r=+$("rad").value||0;if(r<=0)return[];return T.filter(x=>x.patient_id!==pid).filter(x=>{const q=pt(x.patient_id);return q&&q.lat!=null&&q.lng!=null&&hav(p,q)*1000<=r&&!sameLoc(p,q)})}
+function dupBadge(s,i,f){const L=nearStops(s.patient_id),NB=nearbyStops(s.patient_id).filter(x=>x.collector_id!==s.collector_id);if(!L.length&&!NB.length)return"";
 const nm=x=>esc((pt(x.patient_id)||{}).name||"?"),cn=x=>esc((C.find(c=>c.id===x.collector_id)||{}).name||"?");
 const diff=L.filter(x=>x.collector_id!==s.collector_id);
 const far=(+$("rad").value||0)>0?L.filter(x=>{if(x.collector_id!==s.collector_id)return false;const j=f.ss.findIndex(y=>y.id===x.id);if(j<0)return false;for(let k=Math.min(i,j)+1;k<=Math.max(i,j);k++)if(!f.arr[k]||!f.arr[k].same)return true;return false}):[];
 let h="";
 if(diff.length)h+=`<div class="dupw">⚠️ Mesmo endereço de ${diff.map(x=>nm(x)+" ("+cn(x)+")").join(", ")} — está com outro coletador</div>`;
 if(far.length)h+=`<div class="dupw">⚠️ Mesmo endereço de ${far.map(nm).join(", ")} — está na mesma rota, mas não junto</div>`;
+if(NB.length)h+=`<div class="dupn">📍 Endereço próximo (número diferente): ${NB.map(x=>nm(x)+(numOf(pt(x.patient_id))?" nº "+esc(numOf(pt(x.patient_id))):"")+" ("+cn(x)+")").join(", ")}</div>`;
 return h}
 let NEAR=null;
 function nearAsk(moves,cb){const hits=[];
@@ -440,7 +446,7 @@ if(!same){const pos=new Map(best.map((x,k)=>[ss[x-1].id,k]));
 await go(...ss.map(s=>s.position!==pos.get(s.id)?db.from("stops").update({position:pos.get(s.id)}).eq("id",s.id):null).filter(Boolean))}
 alert((same?"A ordem atual já é a melhor para os horários desejados":"Ordem otimizada considerando os horários desejados")+(real?"":" (estimativa em linha reta)")+".\n\n"+detail.join("\n")+"\n\n"+(after.late>30?"Atenção: não foi possível cumprir todos os horários (atraso total de "+Math.round(after.late/60)+" min). Tente mudar o horário ou mover o paciente para outro coletador.":"Todos os horários desejados foram atendidos.")+"\nFim previsto: "+clock(after.end)+(same?"":" (antes: "+clock(before.end)+(before.late>30?", com "+Math.round(before.late/60)+" min de atraso nos horários":"")+")"))}
 function selAll(){freeList().forEach(p=>sel.add(p.id));renderFree()}
-function clusters(ps,rad){const cs=[];ps.forEach(p=>{const c=cs.find(x=>(rad>0&&hav(x,p)*1000<=rad)||x.members.some(m=>sameAddr(m,p)));if(c)c.members.push(p);else cs.push({lat:p.lat,lng:p.lng,members:[p]})});return cs}
+function clusters(ps,rad){const cs=[];ps.forEach(p=>{const c=cs.find(x=>(rad>0&&hav(x,p)*1000<=rad&&!x.members.some(m=>numDiff(m,p)))||x.members.some(m=>sameAddr(m,p)));if(c)c.members.push(p);else cs.push({lat:p.lat,lng:p.lng,members:[p]})});return cs}
 
 function distribute(cl,cs,start,svc){const k=cs.length,fx=cs.map(()=>[]),free=[];
 cl.forEach(x=>{const f=x.members.map(m=>m.fixed_collector_id).find(id=>id&&cs.some(c=>c.id===id));
