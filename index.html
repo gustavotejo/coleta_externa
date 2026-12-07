@@ -80,7 +80,7 @@ input.s{width:auto;margin:0}label{font-size:13px;color:var(--mut)}label.req{font
 <p class="mut">Confira o pino: clique no mapa ou arraste-o até o local exato.</p>
 <div id="fmap"></div><div id="pcoord" class="mut" style="margin-bottom:8px">Sem local marcado.</div>
 <div class="row"><button class="pri" onclick="savePat()">Salvar</button><button onclick="clearForm()">Limpar</button></div></div>
-<div><input id="q" placeholder="Buscar paciente…" oninput="renderPat()"><div id="plist"></div></div></div></section>
+<div><div class="row"><input id="q" class="grow" placeholder="Buscar paciente…" oninput="renderPat()"><button onclick="numOpen()" title="Preenche o número da casa dos pacientes já cadastrados (usado para identificar o mesmo endereço)">🔢 Completar números</button></div><div id="plist"></div></div></div></section>
 <section id="v-col" class="hide"><div class="card" style="max-width:520px"><div class="row"><input id="cn" placeholder="Nome do novo coletador" style="margin:0" class="grow"><input id="cp" placeholder="Telefone (WhatsApp)" style="margin:0;max-width:190px"><button class="pri" onclick="addCol()">Adicionar</button></div></div><div id="clist" style="max-width:520px"></div></section>
 <section id="v-gps" class="hide"><div class="card" style="max-width:560px"><b>Compartilhar a localização deste aparelho</b>
 <p class="mut">Abra este app no celular do coletador, escolha o nome dele e toque em Iniciar. Mantenha a tela ligada e a página aberta. A posição aparece em tempo real no mapa da central.</p>
@@ -133,6 +133,7 @@ input.s{width:auto;margin:0}label{font-size:13px;color:var(--mut)}label.req{font
 <div id="lmsg" class="mut" style="margin-bottom:6px"></div>
 <div id="lbody" style="overflow-y:auto;flex:1;min-height:60px"></div>
 <div class="row" style="margin-top:8px"><button onclick="listCopy()">Copiar lista</button><button onclick="listPrint()">Imprimir</button></div></div></div>
+<div id="nummod" class="modal hide" onclick="if(event.target===this)this.classList.add('hide')"><div class="card" style="max-width:560px;max-height:88vh;overflow:auto"><b>🔢 Completar números dos endereços</b><p class="mut" style="margin:4px 0 8px">O número da casa é usado para reconhecer que dois cadastros são o mesmo endereço, mesmo com CEP ou localização diferentes. Confira as sugestões e corrija se precisar.</p><div id="numsum" style="margin-bottom:6px"></div><div id="numlist"></div><div class="row" style="margin-top:8px"><button class="pri" onclick="numSave()">Salvar números</button><button onclick="$('nummod').classList.add('hide')">Fechar</button></div></div></div>
 <div id="nearmod" class="modal hide"><div class="card"><b>⚠️ Mesmo endereço, coletadores diferentes</b><div id="nearmsg" style="margin:8px 0;font-size:14px"></div><div class="row" style="flex-wrap:wrap"><button class="pri" id="nearjoin" onclick="nearGo('join')"></button><button onclick="nearGo('keep')">Manter separado</button><button onclick="nearGo('cancel')">Cancelar</button></div></div></div>
 <div id="pwmodal" class="modal hide" onclick="if(event.target===this)closePw()"><div class="card">
 <b>Alterar minha senha</b>
@@ -165,9 +166,36 @@ let P=[],C=[],T=[],POS=[],SUG=[],D=tomorrow(),editId=null,pin=null,fit=true,mm,m
 const sel=new Set(),RC=new Map(),pend=new Set();let BULKC="";
 const pt=id=>P.find(p=>p.id===id),ad=p=>(p&&(p.full_address||p.address))||"";
 const stopsOf=cid=>T.filter(s=>s.collector_id===cid).sort((a,b)=>a.position-b.position);
+/* ---------- número do endereço e mesmo local (rua + número) ---------- */
+const STYPE={rua:1,r:1,avenida:1,av:1,travessa:1,tv:1,trav:1,alameda:1,al:1,praca:1,pca:1,estrada:1,est:1,rodovia:1,rod:1,beco:1,largo:1,viela:1};
+const nrm=t=>(t||"").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g,"");
+function parseAddr(t){let x=nrm(t).replace(/\b\d{5}-?\d{3}\b/g," ").replace(/[.;]/g," ").replace(/\s+/g," ").trim();
+x=x.replace(/\b(?:ap|apt|apto|apartamento|bloco|bl|sala|casa|lote|lt|qd|quadra|andar|cj|conjunto)\s*[-:]?\s*\d+\w*/g," ").replace(/\s+/g," ").trim();
+const parts=x.split(",").map(s=>s.trim()).filter(Boolean);if(!parts.length)return{street:"",num:""};
+const core=s=>s.split(" ").filter(w=>w&&!STYPE[w]).join(" ");
+let street=parts[0],num="";
+if(parts.length>1){const m=parts[1].match(/^(?:n[º°o]?\s*)?(\d+)[a-z]?(?:\s|$)/);if(m)num=m[1]}
+if(!num){const tk=parts[0].split(" ");for(let i=tk.length-1;i>0;i--){if(/^\d+[a-z]?$/.test(tk[i])&&core(tk.slice(0,i).join(" "))){num=tk[i].replace(/\D/g,"");street=tk.slice(0,i).join(" ");break}}}
+street=core(street.replace(/\s+n[º°o]?$/,"").replace(/\s+/g," ").trim());return{street,num}}
+const AKC=new WeakMap();
+function addrKey(p){if(!p)return"";if(AKC.has(p))return AKC.get(p);
+const a=parseAddr(p.full_address||p.address||""),b=a.street?a:parseAddr(p.address||""),num=String(p.number||"").replace(/\D/g,"")||a.num||b.num,k=b.street&&num?b.street+"|"+num:"";AKC.set(p,k);return k}
+const sameAddr=(a,b)=>{const x=addrKey(a);return !!x&&x===addrKey(b)};
+const sameLoc=(a,b)=>{const r=+$("rad").value||0;return(r>0&&hav(a,b)*1000<=r)||sameAddr(a,b)};
+const hasNum=()=>!P.length||("number" in P[0]);
+let NUMR=[];
+function numOpen(){if(!hasNum()){alert("Falta rodar o SQL do campo Número no Supabase (sql/01_banco_completo.sql).");return}
+NUMR=P.filter(p=>!String(p.number||"").trim()).map(p=>({p,auto:parseAddr(ad(p)).num})).sort((a,b)=>(a.auto?1:0)-(b.auto?1:0));
+const ok=NUMR.filter(o=>o.auto).length;
+$("numsum").innerHTML=NUMR.length?`<b>${NUMR.length}</b> paciente(s) sem número · <b>${ok}</b> com sugestão automática · <b style="color:#b3261e">${NUMR.length-ok}</b> para preencher à mão (deixe em branco os que não têm número)`:"Todos os pacientes já têm número. ✔";
+$("numlist").innerHTML=NUMR.map((o,i)=>`<div class="row" style="margin:3px 0;flex-wrap:nowrap"><div class="grow" style="min-width:0"><b>${esc(o.p.name)}</b><div class="mut" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(ad(o.p))}</div></div><input id="nm${i}" class="s" style="width:84px;margin:0;${o.auto?"":"border-color:#b3261e"}" value="${esc(o.auto)}" placeholder="nº" inputmode="numeric"></div>`).join("");
+$("nummod").classList.remove("hide")}
+async function numSave(){const up=NUMR.map((o,i)=>({id:o.p.id,n:($("nm"+i).value||"").trim()})).filter(x=>x.n);if(!up.length){alert("Nenhum número preenchido.");return}
+const r=await Promise.all(up.map(x=>db.from("patients").update({number:x.n}).eq("id",x.id))),er=r.find(x=>x.error);if(er){alert(er.error.message);return}
+$("nummod").classList.add("hide");await load();alert(up.length+" número(s) salvo(s).")}
 /* ---------- mesmo endereço em coletadores diferentes ---------- */
 const nearRad=()=>Math.max(+$("rad").value||0,1);
-function nearStops(pid){const p=pt(pid);if(!p||p.lat==null||p.lng==null)return[];const r=nearRad();return T.filter(x=>x.patient_id!==pid).filter(x=>{const q=pt(x.patient_id);return q&&q.lat!=null&&q.lng!=null&&hav(p,q)*1000<=r})}
+function nearStops(pid){const p=pt(pid);if(!p||p.lat==null||p.lng==null)return[];const r=nearRad();return T.filter(x=>x.patient_id!==pid).filter(x=>{const q=pt(x.patient_id);return q&&q.lat!=null&&q.lng!=null&&hav(p,q)*1000<=r||sameAddr(p,q)})}
 function dupBadge(s,i,f){const L=nearStops(s.patient_id);if(!L.length)return"";
 const nm=x=>esc((pt(x.patient_id)||{}).name||"?"),cn=x=>esc((C.find(c=>c.id===x.collector_id)||{}).name||"?");
 const diff=L.filter(x=>x.collector_id!==s.collector_id);
@@ -244,10 +272,10 @@ if(!r||r.err){est=true;r={legs:pts.slice(1).map((p,i)=>hav(pts[i],p)*1.35/30*360
 const s1=(+$("svc").value||0)*60,s2=(+$("svc2").value||0)*60,rad=+$("rad").value||0;
 let t=0,gid=-1,gat=0;const arr=[];
 const sm=startMin();
-ps.forEach((p,i)=>{const same=i>0&&rad>0&&hav(ps[i-1],p)*1000<=rad;
+ps.forEach((p,i)=>{const same=i>0&&sameLoc(ps[i-1],p);
 if(same){arr.push({at:gat,leg:0,same:true,g:gid});t+=s2}
 else{t+=r.legs[i];gid++;
-let wm=null;for(let j=i;j<ps.length&&(j===i||(rad>0&&hav(ps[j-1],ps[j])*1000<=rad));j++){const w=wantMin(ss[j]);if(w!=null&&(wm==null||w<wm))wm=w}
+let wm=null;for(let j=i;j<ps.length&&(j===i||(sameLoc(ps[j-1],ps[j])));j++){const w=wantMin(ss[j]);if(w!=null&&(wm==null||w<wm))wm=w}
 let wait=0,late=null;if(wm!=null){const tg=(wm-sm)*60;if(t<tg){wait=tg-t;t=tg}late=Math.round((t-tg)/60)}
 gat=t;arr.push({at:t,leg:r.legs[i],same:false,g:gid,want:wm,wait,late});t+=s1}});
 const cnt={};arr.forEach(x=>{cnt[x.g]=(cnt[x.g]||0)+1});arr.forEach(x=>{x.n=cnt[x.g]});
@@ -369,7 +397,7 @@ try{const q=[ORIGIN,...ps].map(p=>p.lng.toFixed(5)+","+p.lat.toFixed(5)).join(";
 if(j.code==="Ok"&&j.durations&&j.durations.every(r=>r.every(x=>x!=null))){d=j.durations;rl=true}}catch(e){}
 if(!d){const all=[ORIGIN,...ps];d=all.map(a=>all.map(b=>hav(a,b)*162))}if(!rl)real=false;
 const cur=ps.map((_,i)=>i+1),curC=pathCost(d,cur,closed),idx=cur.slice().sort((a,b)=>d[0][a]-d[0][b]),bands=[];let bd=[];
-idx.forEach((x,k)=>{const same=k>0&&rad>0&&hav(ps[idx[k-1]-1],ps[x-1])*1000<=rad;if(bd.length>=3&&!same){bands.push(bd);bd=[]}bd.push(x)});if(bd.length)bands.push(bd);
+idx.forEach((x,k)=>{const same=k>0&&sameLoc(ps[idx[k-1]-1],ps[x-1]);if(bd.length>=3&&!same){bands.push(bd);bd=[]}bd.push(x)});if(bd.length)bands.push(bd);
 const o=[];let prev=0;
 bands.forEach(b=>{const m=b.length,a=[prev,...b],D=a.map(i=>a.map(j=>d[i][j]));
 let r=m<=12?bestOrder(D,m,false):improveOrder(D,b.map((_,i)=>i+1),false);r.forEach(i=>o.push(b[i-1]));prev=o[o.length-1]});
@@ -383,10 +411,10 @@ finally{optBusy=false}}
 /* otimização com horários desejados: simula a rota (viagem + espera + atendimento) e busca a ordem que cumpre os horários e termina mais cedo */
 async function optimTime(ss,ps,d,W,cur,closed,real){const n=ps.length,s1=(+$("svc").value||0)*60,s2=(+$("svc2").value||0)*60,rad=+$("rad").value||0,sm=startMin();
 const ev=o=>{let t=0,late=0,prev=0;
-for(let k=0;k<o.length;k++){const x=o[k],same=k>0&&rad>0&&hav(ps[o[k-1]-1],ps[x-1])*1000<=rad;
+for(let k=0;k<o.length;k++){const x=o[k],same=k>0&&sameLoc(ps[o[k-1]-1],ps[x-1]);
 if(same){t+=s2;continue}
 t+=d[prev][x];prev=x;
-let wm=null;for(let j=k;j<o.length&&(j===k||(rad>0&&hav(ps[o[j-1]-1],ps[o[j]-1])*1000<=rad));j++){const w=W[o[j]-1];if(w!=null&&(wm==null||w<wm))wm=w}
+let wm=null;for(let j=k;j<o.length&&(j===k||(sameLoc(ps[o[j-1]-1],ps[o[j]-1])));j++){const w=W[o[j]-1];if(w!=null&&(wm==null||w<wm))wm=w}
 if(wm!=null){const tg=(wm-sm)*60;if(t<tg)t=tg;else late+=t-tg}
 t+=s1}
 if(closed)t+=d[prev][0];return{late,end:t,score:late*20+t}};
@@ -404,15 +432,15 @@ let seed=7;const rnd=()=>(seed=(seed*1103515245+12345)%2147483648)/2147483648,st
 for(let r=0;r<12;r++){const o=cur.slice();for(let i=o.length-1;i>0;i--){const j=Math.floor(rnd()*(i+1));[o[i],o[j]]=[o[j],o[i]]}starts.push(o)}
 starts.forEach(o=>{const r=ls(o),c=sc(r);if(c<bs-1e-6){bs=c;best=r}})}
 const before=ev(cur),after=ev(best);
-const detail=(()=>{let t=0,prev=0,L=[];for(let k=0;k<best.length;k++){const x=best[k],same=k>0&&rad>0&&hav(ps[best[k-1]-1],ps[x-1])*1000<=rad;if(same){t+=s2;continue}t+=d[prev][x];prev=x;
-let wm=null;for(let j=k;j<best.length&&(j===k||(rad>0&&hav(ps[best[j-1]-1],ps[best[j]-1])*1000<=rad));j++){const w=W[best[j]-1];if(w!=null&&(wm==null||w<wm))wm=w}
+const detail=(()=>{let t=0,prev=0,L=[];for(let k=0;k<best.length;k++){const x=best[k],same=k>0&&sameLoc(ps[best[k-1]-1],ps[x-1]);if(same){t+=s2;continue}t+=d[prev][x];prev=x;
+let wm=null;for(let j=k;j<best.length&&(j===k||(sameLoc(ps[best[j-1]-1],ps[best[j]-1])));j++){const w=W[best[j]-1];if(w!=null&&(wm==null||w<wm))wm=w}
 if(wm!=null){const tg=(wm-sm)*60;if(t<tg)t=tg;L.push(ps[x-1].name+": chega às "+clock(t)+" (desejado "+String(Math.floor(wm/60)).padStart(2,"0")+":"+String(wm%60).padStart(2,"0")+")"+(t>tg+30?" — "+Math.round((t-tg)/60)+" min depois":""))}t+=s1}return L})();
 const same=best.every((x,i)=>x===cur[i]);
 if(!same){const pos=new Map(best.map((x,k)=>[ss[x-1].id,k]));
 await go(...ss.map(s=>s.position!==pos.get(s.id)?db.from("stops").update({position:pos.get(s.id)}).eq("id",s.id):null).filter(Boolean))}
 alert((same?"A ordem atual já é a melhor para os horários desejados":"Ordem otimizada considerando os horários desejados")+(real?"":" (estimativa em linha reta)")+".\n\n"+detail.join("\n")+"\n\n"+(after.late>30?"Atenção: não foi possível cumprir todos os horários (atraso total de "+Math.round(after.late/60)+" min). Tente mudar o horário ou mover o paciente para outro coletador.":"Todos os horários desejados foram atendidos.")+"\nFim previsto: "+clock(after.end)+(same?"":" (antes: "+clock(before.end)+(before.late>30?", com "+Math.round(before.late/60)+" min de atraso nos horários":"")+")"))}
 function selAll(){freeList().forEach(p=>sel.add(p.id));renderFree()}
-function clusters(ps,rad){const cs=[];ps.forEach(p=>{const c=rad>0?cs.find(x=>hav(x,p)*1000<=rad):null;if(c)c.members.push(p);else cs.push({lat:p.lat,lng:p.lng,members:[p]})});return cs}
+function clusters(ps,rad){const cs=[];ps.forEach(p=>{const c=cs.find(x=>(rad>0&&hav(x,p)*1000<=rad)||x.members.some(m=>sameAddr(m,p)));if(c)c.members.push(p);else cs.push({lat:p.lat,lng:p.lng,members:[p]})});return cs}
 
 function distribute(cl,cs,start,svc){const k=cs.length,fx=cs.map(()=>[]),free=[];
 cl.forEach(x=>{const f=x.members.map(m=>m.fixed_collector_id).find(id=>id&&cs.some(c=>c.id===id));
@@ -551,9 +579,9 @@ async function impSave(route){if(!IMP)return;const u=IMP.rows.filter(r=>r.use);i
 const bad=u.filter(r=>(!r.exist&&(r.lat==null||!r.nasc||!r.name.trim()))||(r.exist&&r.useNew&&r.lat==null)),date=$("idt").value;if(route&&!date){alert("Escolha a data da rota.");return}
 if(bad.length&&!confirm(bad.length+" paciente(s) não serão adicionados por falta de local no mapa ou de nascimento:\n\n"+bad.map(r=>"• "+r.name).join("\n")+"\n\nContinuar com os demais?"))return;
 const ok=u.filter(r=>!bad.includes(r)),nw=ok.filter(r=>!r.exist),ex=ok.filter(r=>r.exist);let nn_=0,up=0,addrUp=0;
-if(nw.length){const rows=nw.map(r=>({name:r.name.trim(),phone:r.tel.trim(),address:r.addr.trim(),full_address:(r.raw?r.raw+", "+r.bai:r.addr).trim(),lat:r.lat,lng:r.lng,birth_date:r.nasc}));
+if(nw.length){const rows=nw.map(r=>({name:r.name.trim(),phone:r.tel.trim(),address:r.addr.trim(),full_address:(r.raw?r.raw+", "+r.bai:r.addr).trim(),lat:r.lat,lng:r.lng,birth_date:r.nasc,...(hasNum()?{number:(r.raw?r.num.replace(/\D/g,""):parseAddr(r.addr).num)||null}:{})}));
 const{error}=await db.from("patients").insert(rows);if(error){alert(/birth_date|column/i.test(error.message)?"Falta rodar o SQL da data de nascimento no Supabase.":error.message);return}nn_=rows.length}
-for(const r of ex){const m=r.exist,o={};if(!m.birth_date&&r.nasc)o.birth_date=r.nasc;if(!m.phone&&r.tel.trim())o.phone=r.tel.trim();if(r.useNew&&r.lat!=null){o.address=r.addr.trim();o.full_address=(r.raw?r.raw+", "+r.bai:r.addr).trim();o.lat=r.lat;o.lng=r.lng;addrUp++}if(!Object.keys(o).length)continue;
+for(const r of ex){const m=r.exist,o={};if(!m.birth_date&&r.nasc)o.birth_date=r.nasc;if(!m.phone&&r.tel.trim())o.phone=r.tel.trim();if(r.useNew&&r.lat!=null){o.address=r.addr.trim();o.full_address=(r.raw?r.raw+", "+r.bai:r.addr).trim();o.lat=r.lat;o.lng=r.lng;if(hasNum())o.number=(r.raw?r.num.replace(/\D/g,""):parseAddr(r.addr).num)||null;addrUp++}if(!Object.keys(o).length)continue;
 const{error}=await db.from("patients").update(o).eq("id",m.id);if(error){alert(error.message);return}up++}
 await load();const ids=ok.map(r=>(r.exist?P.find(p=>p.id===r.exist.id):P.find(p=>nk(p.name)===nk(r.name)))).filter(Boolean).map(p=>p.id);
 const msg="Cadastrados: "+nn_+" · Atualizados: "+up+(addrUp?" (endereço trocado em "+addrUp+")":"")+(bad.length?" · Não adicionados: "+bad.length:"");
@@ -635,7 +663,7 @@ if(r.error){m.textContent=r.error.message;return}
 const s1=(+$("svc").value||0)*60,s2=(+$("svc2").value||0)*60,rad=+$("rad").value||0,ret=$("ret").checked,rows=[],bounds=[];
 for(const c of C){const ps=r.data.filter(s=>s.collector_id===c.id).map(s=>pt(s.patient_id)).filter(Boolean);if(!ps.length)continue;
 const pts=[ORIGIN,...ps,...(ret?[ORIGIN]:[])],{r:rt,est}=await osrmRoute(pts);let trav=0,serv=0;
-ps.forEach((p,i)=>{const same=i>0&&rad>0&&hav(ps[i-1],p)*1000<=rad;if(same)serv+=s2;else{trav+=rt.legs[i];serv+=s1}});if(ret)trav+=rt.legs[ps.length];
+ps.forEach((p,i)=>{const same=i>0&&sameLoc(ps[i-1],p);if(same)serv+=s2;else{trav+=rt.legs[i];serv+=s1}});if(ret)trav+=rt.legs[ps.length];
 const line=rt.geo||pts.map(p=>[p.lat,p.lng]);rows.push({c,n:ps.length,km:rt.dist/1000,trav,serv,tot:trav+serv,est,line,ps});L.polyline(line,{color:"#fff",weight:7,opacity:.9}).addTo(rl);L.polyline(line,{color:c.color,weight:4,opacity:.95}).bindTooltip(c.name).addTo(rl);
 ps.forEach((p,i)=>{L.circleMarker([p.lat,p.lng],{radius:4,color:"#fff",weight:1,fillColor:c.color,fillOpacity:1}).bindPopup(`<b>${esc(p.name)}</b><br>${esc(c.name)} · parada ${i+1}`).addTo(rl);bounds.push([p.lat,p.lng])})}
 if(!rows.length){m.textContent="Nenhuma rota neste dia.";return}
@@ -706,12 +734,13 @@ function setPin(a,b,zoom){pin=[a,b];if(!fmk){fmk=L.marker([a,b],{draggable:true,
 async function savePat(){const n=$("pn").value.trim();if(!n){alert("Informe o nome.");return}
 const dx=dupFind(n).exact;if(dx.length&&!confirm("Já existe paciente com este nome: "+dx.map(p=>p.name+(ad(p)?" — "+ad(p):"")).join("; ")+"\n\nCadastrar mesmo assim?"))return;if(!pin){alert("Marque o local no mapa.");return}
 const o={name:n,phone:$("pt").value.trim(),address:$("pa").value.trim(),full_address:$("pf").value.trim(),lat:pin[0],lng:pin[1]};
+if(hasNum())o.number=($("pnum").value.replace(/\D/g,"")||parseAddr($("pf").value||$("pa").value).num)||null;
 const ob=$("pob").value.trim();if(ob||(editId&&pt(editId)&&pt(editId).notes))o.notes=ob||null;
 const bd=$("pbd").value;if(!bd){alert("Informe a data de nascimento.");$("pbd").focus();return}if(bd>new Date().toISOString().slice(0,10)){alert("A data de nascimento não pode ser no futuro.");return}if(bd||(editId&&pt(editId)&&pt(editId).birth_date))o.birth_date=bd||null;
 const{error}=editId?await db.from("patients").update(o).eq("id",editId):await db.from("patients").insert(o);
 if(error){alert(error.message);return}clearForm();load()}
 function clearForm(){editId=null;$("dup").innerHTML="";pin=null;CEPD=null;["pn","pt","pbd","pob","pa","pc","pf","pcep","pnum"].forEach(i=>$(i).value="");$("ftit").textContent="Novo paciente";$("gmsg").textContent="";$("sug").innerHTML="";if(fmk){fm.removeLayer(fmk);fmk=null}showPin()}
-function editPat(id){const p=pt(id);editId=id;$("pn").value=p.name;$("pt").value=p.phone||"";$("pob").value=p.notes||"";$("pbd").value=p.birth_date||"";$("pa").value=p.address||"";$("pf").value=p.full_address||"";$("ftit").textContent="Editar paciente";dupCheck();setPin(p.lat,p.lng,true);window.scrollTo(0,0)}
+function editPat(id){const p=pt(id);editId=id;$("pn").value=p.name;$("pt").value=p.phone||"";$("pob").value=p.notes||"";$("pbd").value=p.birth_date||"";$("pa").value=p.address||"";$("pf").value=p.full_address||"";$("pnum").value=p.number||parseAddr(ad(p)).num||"";$("ftit").textContent="Editar paciente";dupCheck();setPin(p.lat,p.lng,true);window.scrollTo(0,0)}
 function delPat(id){if(confirm("Excluir este paciente (e suas paradas)?"))go(db.from("patients").delete().eq("id",id))}
 function renderPat(){const q=$("q").value.toLowerCase();
 $("plist").innerHTML=P.filter(p=>(p.name+" "+(p.address||"")+" "+(p.full_address||"")).toLowerCase().includes(q)).map(p=>`<div class="card row"><div class="grow"><b>${esc(p.name)}</b>${kidTag(p)}<div class="mut">${esc(ad(p))} ${esc(p.phone)}${p.birth_date?" · nasc. "+p.birth_date.split("-").reverse().join("/"):""}</div>${p.notes?`<div class="obs">📝 ${esc(p.notes)}</div>`:""}</div><button onclick="editPat('${p.id}')">Editar</button><button onclick="delPat('${p.id}')">✕</button></div>`).join("")||'<p class="mut">Nenhum paciente.</p>'}
