@@ -550,7 +550,8 @@ r.addr=[(r.street+(r.num?" "+r.num:"")).trim(),r.bai,r.cid||"Campina Grande"].fi
 const cand=P.filter(p=>nk(p.name)===r.k);r.exist=cand.find(p=>p.birth_date&&p.birth_date===r.nasc)||cand[0]||null;r.lat=null;r.lng=null;r.g="";r.useNew=false;r.diff=impDiffAddr(r)});
 const dias=[...new Set(rows.map(r=>r.dia).filter(Boolean))];
 IMP={rows,linhas,file:file.name,dia:dias.length===1?dias[0]:D};impRun++;$("idt").value=IMP.dia;impRender();impGeo()}
-function impDiffAddr(r){const m=r.exist;if(!m||!r.street)return false;const R=nk((m.full_address||"")+" "+(m.address||"")),rua=nk(r.street).replace(/^(RUA|AVENIDA|AV|TRAVESSA|PRACA|ALAMEDA|ESTRADA|R)\s+/,""),num=r.num.replace(/\D/g,"");
+function addrBroken(m){const t=(m.full_address||"")+" "+(m.address||"");return /[;\n\r]/.test(t)||(m.address||"").length>160}
+function impDiffAddr(r){const m=r.exist;if(!m||!r.street)return false;if(addrBroken(m))return true;const R=nk((m.full_address||"")+" "+(m.address||"")),rua=nk(r.street).replace(/^(RUA|AVENIDA|AV|TRAVESSA|PRACA|ALAMEDA|ESTRADA|R)\s+/,""),num=r.num.replace(/\D/g,"");
 const okRua=!rua||R.includes(rua),okNum=!num||new RegExp("(^|\\D)"+num+"(\\D|$)").test(R);return !(okRua&&okNum)}
 function impDiffUI(i){const r=IMP.rows[i],el=$("id"+i);if(!el)return;if(!r.exist||!r.diff){el.innerHTML="";return}
 el.innerHTML=`<div style="border:1px solid #e6c85a;background:#fff8dc;color:#4a3b00;border-radius:8px;padding:8px;margin-top:6px"><b>⚠ Endereço diferente do cadastro</b><div style="font-size:13px;margin-top:2px">Cadastro: ${esc(ad(r.exist))}<br>Planilha: ${esc(r.raw?r.raw+", "+r.bai:r.addr)}</div>
