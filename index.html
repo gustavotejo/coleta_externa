@@ -520,7 +520,14 @@ const r=MSG.rows[MSG.i];if(!r)return;e.clipboardData.setData("text/plain",r.v[MS
 let IMP=null,IMAP=null,IMK=null,IMI=-1,impRun=0;
 const nk=x=>(x||"").normalize("NFD").replace(/[̀-ͯ]/g,"").toUpperCase().replace(/\s+/g," ").trim();
 const hk=x=>nk(x).replace(/[:.]/g,"").toLowerCase().trim();
-function csvParse(t,d){const R=[];let r=[],f="",q=false;for(let i=0;i<t.length;i++){const c=t[i];if(q){if(c==='"'){if(t[i+1]==='"'){f+='"';i++}else q=false}else f+=c}else if(c==='"')q=true;else if(c===d){r.push(f);f=""}else if(c==="\n"||c==="\r"){if(c==="\r"&&t[i+1]==="\n")i++;r.push(f);f="";R.push(r);r=[]}else f+=c}if(f!==""||r.length){r.push(f);R.push(r)}return R}
+function csvParse(t,d){const R=[];let r=[],f="",q=false,st=true;/* st = início de campo: só aí uma aspa abre um campo entre aspas; aspa solta no meio do texto (ex.: D"AGUA) vira apóstrofo */
+for(let i=0;i<t.length;i++){const c=t[i];
+if(q){if(c==='"'){const n=t[i+1];if(n==='"'){f+='"';i++}else if(n===undefined||n===d||n==="\n"||n==="\r"){q=false}else f+='"'}else f+=c;continue}
+if(c==='"'){if(st){q=true;st=false}else f+="'";continue}
+if(c===d){r.push(f);f="";st=true;continue}
+if(c==="\n"||c==="\r"){if(c==="\r"&&t[i+1]==="\n")i++;r.push(f);f="";R.push(r);r=[];st=true;continue}
+f+=c;st=false}
+if(f!==""||r.length){r.push(f);R.push(r)}return R}
 const impTitle=x=>x.replace(/\s+/g," ").trim().toLowerCase().replace(/(^|\s)(\S)/g,(m,a,b)=>a+b.toUpperCase()).replace(/\s(Da|De|Do|Das|Dos|E)(?=\s)/g,m=>m.toLowerCase());
 function impPhones(ddd,tel){const ds=(ddd||"").split("/").map(x=>x.replace(/\D/g,"")),ts=(tel||"").split("/"),out=[];
 ts.forEach((t,i)=>{let d=t.replace(/\D/g,"");if(!d)return;const dd=ds[i]||ds[0]||"83";if(d.length>=10&&d.startsWith(dd))d=d.slice(2);
