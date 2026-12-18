@@ -575,13 +575,16 @@ okn=nw.filter(r=>r.lat!=null),semn=nw.filter(r=>r.lat==null),sn=u.filter(r=>!r.n
 $("isum").innerHTML=`<b>${IMP.rows.length} pacientes únicos</b> <span class="mut">(${IMP.linhas} linhas no arquivo “${esc(IMP.file)}”)</span><br>`+
 `🆕 ${nw.length} novos: ${okn.length} com local${semn.length?`, <b style="color:#b3261e">${semn.length} sem local</b>`:""} · ✔ ${ex.length} já cadastrados (${comp.length} serão completados)`+(sn.length?`<br><b style="color:#b3261e">${sn.length} sem data de nascimento (obrigatória)</b>`:"")+(ex.some(r=>r.diff)?`<br><b style="color:#8a6d00">⚠ ${ex.filter(r=>r.diff).length} já cadastrado(s) com endereço diferente na planilha</b> — escolha manter ou usar o novo`:"")}
 async function impGeoOne(r){r.g="busy";impCell(IMP.rows.indexOf(r));
-const inCG=c=>c.lat<-7.0&&c.lat>-7.5&&c.lng>-36.2&&c.lng<-35.6,city=r.cid||"Campina Grande",uf=r.uf||"PB",rua=nk(r.street).replace(/^(RUA|AVENIDA|AV|TRAVESSA|PRACA|ALAMEDA|ESTRADA|R)\s+/,"");
-const tries=[[r.addr+(/campina|\bpb\b/i.test(r.addr)?"":", "+city+", "+uf),1]];
-if(r.street)tries.push([r.street+", "+r.bai+", "+city+", "+uf,0]);
-if(r.cep){try{const j=await(await fetch("https://viacep.com.br/ws/"+r.cep.replace(/\D/g,"")+"/json/")).json();if(!j.erro&&j.logradouro)tries.push([j.logradouro+", "+(j.bairro||r.bai)+", "+(j.localidade||city)+", "+(j.uf||uf),0])}catch(e){}}
-if(r.bai)tries.push([r.bai+", "+city+", "+uf,0]);
-for(const[q,exact]of tries){let c=[];try{c=(await suggest(q)).filter(inCG)}catch(e){}
-if(c.length){const L=nk(c[0].label),good=exact&&rua&&L.includes(rua)&&(!r.num||L.includes(r.num.replace(/\D/g,"")));r.lat=c[0].lat;r.lng=c[0].lng;r.g=good?"ok":"apx";impCell(IMP.rows.indexOf(r));return}
+const inCG=c=>c.lat<-7.0&&c.lat>-7.5&&c.lng>-36.2&&c.lng<-35.6,city=r.cid||"Campina Grande",uf=r.uf||"PB",strip=t=>nk(t).replace(/^(RUA|AVENIDA|AV|TRAVESSA|PRACA|ALAMEDA|ESTRADA|R)\s+/,""),rua=strip(r.street);
+const tries=[];
+if(r.cep){try{const j=await(await fetch("https://viacep.com.br/ws/"+r.cep.replace(/\D/g,"")+"/json/")).json();if(!j.erro&&j.logradouro){const lg=j.logradouro,bb=j.bairro||r.bai,cc=j.localidade||city,uu=j.uf||uf,k=strip(lg);
+if(r.num)tries.push([lg+", "+r.num+", "+bb+", "+cc+", "+uu,1,k]);tries.push([lg+", "+bb+", "+cc+", "+uu,0,k])}}catch(e){}}
+tries.push([r.addr+(/campina|\bpb\b/i.test(r.addr)?"":", "+city+", "+uf),1,rua]);
+if(r.street)tries.push([r.street+", "+r.bai+", "+city+", "+uf,0,rua]);
+if(r.bai)tries.push([r.bai+", "+city+", "+uf,0,""]);
+for(const[q,exact,key]of tries){let c=[];try{c=(await suggest(q)).filter(inCG)}catch(e){}
+const m=key?c.find(x=>nk(x.label).includes(key)):c[0];
+if(m){const L=nk(m.label),good=exact&&key&&(!r.num||L.includes(r.num.replace(/\D/g,"")));r.lat=m.lat;r.lng=m.lng;r.g=good?"ok":"apx";impCell(IMP.rows.indexOf(r));return}
 await new Promise(z=>setTimeout(z,700))}
 r.g="no";impCell(IMP.rows.indexOf(r))}
 async function impGeo(){const my=++impRun,todo=IMP.rows.filter(r=>r.use&&!r.exist&&r.lat==null&&r.g!=="man");let n=0;
